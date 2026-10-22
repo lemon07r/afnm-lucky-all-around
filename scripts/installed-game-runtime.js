@@ -50,7 +50,9 @@ function extractRuntime(asarPath, extractDir) {
   // Extract only package.json and the JS bundle. The full app.asar is >2 GB,
   // which overflows `asar extract` (negative read length).
   const asar = require('@electron/asar');
-  for (const entry of asar.listPackage(asarPath)) {
+  for (const listed of asar.listPackage(asarPath)) {
+    // listPackage returns native separators (backslashes on Windows).
+    const entry = listed.replace(/\\/g, '/');
     if (entry !== '/package.json' && !entry.startsWith('/dist-electron/')) continue;
     if (/\.(png|webp|jpg|jpeg|ogg|mp3|wav|webm|otf|ttf|ktx|ktx2|basis|glb|bin)$/i.test(entry)) continue;
     const rel = entry.replace(/^\//, '');
