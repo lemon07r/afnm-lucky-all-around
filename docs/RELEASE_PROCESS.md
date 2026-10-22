@@ -1,6 +1,6 @@
 # Release Process
 
-Release snapshot: `2026-07-27`
+Release snapshot: `2026-10-22`
 
 1. Update `package.json` version.
 2. Run validation:
@@ -20,4 +20,5 @@ Notes:
 - The GitHub Actions workflow only creates the GitHub Release asset. Steam Workshop publishing is the local pre-tag step, matching the CraftBuddy pipeline.
 - `../ModUploader-AFNM` must exist locally and Steam must be running and logged in.
 - Keep release notes explicit about the current default mode and multiplier when behavior changes.
-- The built mod metadata now resolves `gameVersion` from the installed `afnm-types` package, so release validation should always include `bun run typecheck` plus a clean rebuild.
+- The built mod metadata resolves `gameVersion` from the installed `afnm-types` package, so release validation should always include `bun run typecheck` plus a clean rebuild.
+- The Workshop title, description, tags, and preview come from `package.json#afnmWorkshop`; update the description there when the release changes what players see.

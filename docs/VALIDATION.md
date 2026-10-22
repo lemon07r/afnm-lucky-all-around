@@ -1,11 +1,11 @@
 # Validation
 
-Validation snapshot: `2026-07-27`
+Validation snapshot: `2026-10-22`
 
 Default parity target:
 
-- installed runtime `0.7.6-7c586da`
-- `afnm-types` `0.7.6`
+- installed runtime `0.7.17-d8ae6ce`
+- `afnm-types` `0.7.17`
 
 ## Default Validation Flow
 
@@ -23,21 +23,18 @@ This is the preferred path because it validates against the real shipped code wi
 
 ## Installed Runtime Oracle
 
-`bun run runtime:oracle` now reports:
+`bun run runtime:oracle` extracts only `package.json` and the `dist-electron` JS bundle from `app.asar` (the full archive is over 2 GB and overflows `asar extract`) and reports:
 
-- installed game version and extracted runtime path
+- installed game version, build id, and extracted runtime path
 - Steam restart behavior and `disable_steam` sentinel support
-- ModAPI exposures relevant to this repo:
-  - `registerOptionsUI`
-  - `onGenerateExploreEvents`
-  - `onLocationEnter`
-  - `onReduxAction`
-  - `injectUI`
-  - `subscribe`
-  - `getGameStateSnapshot`
-  - stat-filter combat buff interception
-  - the complete `gameData.buffs` registry
-  - `getCoreFormationAltarStats`
+- the ModAPI surface this mod uses: `registerOptionsUI`, global flags, `onGenerateExploreEvents`, `subscribe`, `getGameStateSnapshot`
+- the Explore weighting facts the interceptor depends on:
+  - `hookRunsBeforeWeightedExpansion`: the hook still receives the raw event list before `{ index, event }` slots are pushed
+  - `vanillaPityTierWeights`: `[10, 8, 4, 2]`
+  - `pityProgressFormula`: `min(1 + globalSpecialEventPity * 0.1, 5)`
+  - `repeatPenaltyByWeightedIndex`: repeat penalty keyed by `currentLocationLastEvent`
+
+If any of these come back `false` or `null`, re-audit the Explore code with `runtime:grep` before releasing.
 
 When docs, types, and live behavior disagree, prefer the installed runtime.
 
@@ -50,7 +47,7 @@ When docs, types, and live behavior disagree, prefer the installed runtime.
    Default local install path:
 
    ```text
-   /home/lamim/.local/share/Steam/steamapps/common/Ascend From Nine Mountains/mods/
+   ~/.local/share/Steam/steamapps/common/Ascend From Nine Mountains/mods/
    ```
 
 4. If the live client still reports an older Lucky All Around version after a rebuild, remove the older local zip from the installed `mods/` directory and copy the new one again before relaunching.
@@ -72,7 +69,7 @@ If manual launch is explicitly needed later:
 3. use the native launcher:
 
    ```bash
-   "/home/lamim/.local/share/Steam/steamapps/common/Ascend From Nine Mountains/launch-native.sh"
+   "$HOME/.local/share/Steam/steamapps/common/Ascend From Nine Mountains/launch-native.sh"
    ```
 
 4. keep the working directory outside this repo so the game does not write its own `./settings.json` here

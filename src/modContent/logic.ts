@@ -130,7 +130,8 @@ function getConfiguredRarityMultiplier(
 export function getPlayerName(
   player: Pick<PlayerEntity, 'forename' | 'surname'>,
 ): string {
-  return [player.forename, player.surname].filter(Boolean).join(' ').trim();
+  // Must match the runtime seed exactly: `${forename} ${surname}`, untrimmed.
+  return `${player.forename ?? ''} ${player.surname ?? ''}`;
 }
 
 export function getRarityWeight(rarity: string | undefined): number {

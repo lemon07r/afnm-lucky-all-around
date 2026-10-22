@@ -3,6 +3,7 @@ import {
   buildEventAdjustment,
   buildShuffledIndexes,
   getAppliedMultiplier,
+  getPlayerName,
   getVanillaPityMultiplier,
   hashPlayerName,
   type RuntimeConfig,
@@ -20,13 +21,18 @@ const config: RuntimeConfig = {
 
 (globalThis as unknown as { MOD_METADATA: typeof MOD_METADATA }).MOD_METADATA = {
   name: 'afnm-lucky-all-around',
-  version: '1.4.0',
+  version: '1.4.1',
   author: { name: 'test' },
   description: 'test',
-  gameVersion: '0.7.6',
+  gameVersion: '0.7.17',
 };
 
-describe('0.7.6 Explore weighting', () => {
+describe('0.7.17 Explore weighting', () => {
+  test('player name matches the runtime seed format', () => {
+    expect(getPlayerName({ forename: 'Lin', surname: 'Yue' })).toBe('Lin Yue');
+    expect(getPlayerName({ forename: 'Lin', surname: '' })).toBe('Lin ');
+  });
+
   test('player-name tier assignment is deterministic', () => {
     const conditions = ['a', 'b', 'c', 'd', 'e'];
     expect(hashPlayerName('Lin Yue')).toBe(hashPlayerName('Lin Yue'));

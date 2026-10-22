@@ -2,10 +2,13 @@
 const fs = require('fs');
 const path = require('path');
 const childProcess = require('child_process');
+const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
-const DEFAULT_GAME_DIR =
-  '/home/lamim/.local/share/Steam/steamapps/common/Ascend From Nine Mountains';
+const DEFAULT_GAME_DIR = path.join(
+  os.homedir(),
+  '.local/share/Steam/steamapps/common/Ascend From Nine Mountains',
+);
 
 function fail(message) {
   console.error(message);
@@ -44,16 +47,24 @@ function extractRuntime(asarPath, extractDir) {
   fs.rmSync(extractDir, { recursive: true, force: true });
   fs.mkdirSync(extractDir, { recursive: true });
 
-  const result = childProcess.spawnSync(
-    'npx',
-    ['-y', '@electron/asar', 'extract', asarPath, extractDir],
-    {
-      stdio: 'inherit',
-      cwd: ROOT,
-    },
-  );
+  // Extract only package.json and the JS bundle. The full app.asar is >2 GB,
+  // which overflows `asar extract` (negative read length).
+  const asar = require('@electron/asar');
+  for (const entry of asar.listPackage(asarPath)) {
+    if (entry !== '/package.json' && !entry.startsWith('/dist-electron/')) continue;
+    if (/\.(png|webp|jpg|jpeg|ogg|mp3|wav|webm|otf|ttf|ktx|ktx2|basis|glb|bin)$/i.test(entry)) continue;
+    const rel = entry.replace(/^\//, '');
+    const out = path.join(extractDir, rel);
+    try {
+      const buf = asar.extractFile(asarPath, rel);
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, buf);
+    } catch {
+      // directory or non-extractable entry
+    }
+  }
 
-  if (result.status !== 0) {
+  if (!fs.existsSync(marker)) {
     fail(`Failed to extract installed game runtime from ${asarPath}`);
   }
 
@@ -73,20 +84,13 @@ function extractSummary(extractDir, gameDir, asarPath) {
   const packageJsonPath = path.join(extractDir, 'package.json');
   const mainIndexPath = path.join(extractDir, 'dist-electron', 'main', 'index.js');
   const gameJsPath = path.join(extractDir, 'dist-electron', 'Game.js');
-  const dynamicImportHelperPath = path.join(
-    extractDir,
-    'dist-electron',
-    '_rolldown_dynamic_import_helper.js',
-  );
 
   const packageJson = readJson(packageJsonPath);
   const mainIndex = readText(mainIndexPath);
   const gameJs = readText(gameJsPath);
-  const rendererJs = fs.existsSync(dynamicImportHelperPath)
-    ? `${gameJs}\n${readText(dynamicImportHelperPath)}`
-    : gameJs;
 
-  const buildVersion = mainIndex.match(/const ce="([^"]+)"/)?.[1] ?? null;
+  const buildVersion =
+    mainIndex.match(/`(\d+\.\d+\.\d+-[0-9a-f]{7,})`/)?.[1] ?? null;
 
   return {
     gameDir,
@@ -95,7 +99,7 @@ function extractSummary(extractDir, gameDir, asarPath) {
     gameVersion: packageJson.version ?? null,
     buildVersion,
     runtimeBehavior: {
-      writesRelativeSettingsJson: mainIndex.includes('k="./settings.json"'),
+      writesRelativeSettingsJson: mainIndex.includes('`./settings.json`'),
       supportsDisableSteamSentinel: mainIndex.includes('disable_steam'),
       restartsThroughSteamByDefault: mainIndex.includes(
         'Restarting app through Steam...',
@@ -103,29 +107,27 @@ function extractSummary(extractDir, gameDir, asarPath) {
     },
     modApi: {
       hasGameStoreExposure: gameJs.includes('window.gameStore'),
-      hasCreateCombatEvent: gameJs.includes('createCombatEvent'),
-      hasEvalExp: gameJs.includes('evalExp'),
       hasRegisterOptionsUI: gameJs.includes('registerOptionsUI'),
+      hasGlobalFlags:
+        gameJs.includes('setGlobalFlag') && gameJs.includes('getGlobalFlags'),
       hasGenerateExploreEventsHook: gameJs.includes('onGenerateExploreEvents'),
-      hasLocationEnterHook: gameJs.includes('onLocationEnter'),
-      hasReduxActionHook: gameJs.includes('onReduxAction'),
-      hasUiInjection: gameJs.includes('injectUI'),
       hasSubscribe: gameJs.includes('subscribe:e=>'),
       hasStateSnapshot: gameJs.includes('getGameStateSnapshot'),
-      hasHarmonyConfigs: gameJs.includes('harmonyConfigs'),
-      hasRemovedItemHarmonyMapping: !gameJs.includes('itemTypeToHarmonyType'),
-      hasHarmonyAugment: gameJs.includes('harmonyAugment'),
-      hasCraftingAutoUse: gameJs.includes('currentCraftingAutoUseLoadout'),
-      hasResearchState:
-        gameJs.includes('research') && gameJs.includes('glyphs'),
-      hasSoulShardDelveState: gameJs.includes('soulShardDelve'),
-      hasBuffStatFilter:
-        rendererJs.includes('interceptBuffEffects') &&
-        rendererJs.includes('statFilter'),
-      hasGlobalBuffRegistry:
-        /techniques:[^,]{1,100},buffs:[^,]{1,100},techniqueBuffs:/.test(gameJs),
-      hasCoreFormationAltarStats: gameJs.includes(
-        'getCoreFormationAltarStats',
+    },
+    explore: {
+      // The hook runs on the raw event list, before weighted { index, event }
+      // slots are expanded, so the mod still needs its narrow push patch.
+      hookRunsBeforeWeightedExpansion:
+        /onGenerateExploreEvents\)try\{let \w+=\w+\(\w+\.name,\w+,\w+\)[\s\S]{0,1200}\.push\(\{index:\w+,event:\w+\}\)/.test(
+          gameJs,
+        ),
+      vanillaPityTierWeights:
+        gameJs.match(/=\[10,8,4,2\],\w+=1;function/) ? [10, 8, 4, 2] : null,
+      pityProgressFormula: /Math\.min\(1\+\w+\*\.1,5\)/.test(gameJs)
+        ? 'min(1 + globalSpecialEventPity * 0.1, 5)'
+        : null,
+      repeatPenaltyByWeightedIndex: gameJs.includes(
+        '===o.currentLocationLastEvent&&',
       ),
     },
   };

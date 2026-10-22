@@ -16,7 +16,9 @@ Lucky All Around only changes AFNM Explore pity-event weighting. Keep the patch 
 
 ## Current Runtime Facts
 
-- Installed AFNM `0.7.6-7c586da` calls `onGenerateExploreEvents` before final weighted `{ index, event }` entries are expanded.
+- Installed AFNM `0.7.17-d8ae6ce` calls `onGenerateExploreEvents(locationName, events, flags)` before final weighted `{ index, event }` entries are expanded; `runtime:oracle` reports this as `explore.hookRunsBeforeWeightedExpansion`.
+- After the hook the runtime may append a Life Flourishing creativity-gift event, and skips events whose `cooldown.key` flag is still in the future. Neither is a pity event, so the weighted-slot patch ignores them.
+- Vanilla pity weight is `max(1, ceil(rarityWeight * tier))` then `ceil(... * min(1 + globalSpecialEventPity * 0.1, 5))`, where `tier` comes from `[10, 8, 4, 2, 1...]` shuffled by a djb2-xor hash of `${forename} ${surname}` over all pity conditions sorted.
 - Repeat penalty bookkeeping is keyed by weighted event index via `currentLocationLastEvent` / `currentLocationLastEventCount`.
 - Duplicating whole events in the hook would change native repeat behavior.
 - The mod therefore uses ModAPI to arm/scope the behavior and keeps a narrow `Array.prototype.push` weighted-slot patch for the missing final-pool hook.
