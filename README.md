@@ -68,7 +68,7 @@ Steam must be running locally, and the sibling uploader repo must exist at `../M
 
 ## Runtime Notes
 
-- Current target: installed AFNM runtime `0.7.17-d8ae6ce` with `afnm-types` `0.7.17`.
+- Current target: installed AFNM runtime `0.7.23-c7ce6be` with `afnm-types` `0.7.23`.
 - The mod uses `window.modAPI.hooks.onGenerateExploreEvents(...)` to arm the patch and `window.modAPI.getGameStateSnapshot()` for runtime state reads.
 - The retained monkeypatch is the weighted candidate-slot rewrite, because the Explore hook still fires before the game's final weighted `{ index, event }` pool is built.
 - The scoped mechanic is Explore pity-event exclusivity assignment. Adjacent deterministic systems are out of scope unless a fresh installed-runtime audit proves another player-name-seeded gameplay weighting path.

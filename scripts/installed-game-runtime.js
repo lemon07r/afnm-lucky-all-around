@@ -120,16 +120,16 @@ function extractSummary(extractDir, gameDir, asarPath) {
       // The hook runs on the raw event list, before weighted { index, event }
       // slots are expanded, so the mod still needs its narrow push patch.
       hookRunsBeforeWeightedExpansion:
-        /onGenerateExploreEvents\)try\{let \w+=\w+\(\w+\.name,\w+,\w+\)[\s\S]{0,1200}\.push\(\{index:\w+,event:\w+\}\)/.test(
+        /onGenerateExploreEvents\)try\{let [\w$]+=[\w$]+\([\w$]+\.name,[\w$]+,[\w$]+\)[\s\S]{0,1200}\.push\(\{index:[\w$]+,event:[\w$]+\}\)/.test(
           gameJs,
         ),
       vanillaPityTierWeights:
-        gameJs.match(/=\[10,8,4,2\],\w+=1;function/) ? [10, 8, 4, 2] : null,
-      pityProgressFormula: /Math\.min\(1\+\w+\*\.1,5\)/.test(gameJs)
+        gameJs.match(/=\[10,8,4,2\],[\w$]+=1;function/) ? [10, 8, 4, 2] : null,
+      pityProgressFormula: /Math\.min\(1\+[\w$]+\*\.1,5\)/.test(gameJs)
         ? 'min(1 + globalSpecialEventPity * 0.1, 5)'
         : null,
-      repeatPenaltyByWeightedIndex: gameJs.includes(
-        '===o.currentLocationLastEvent&&',
+      repeatPenaltyByWeightedIndex: /===[\w$]+\.currentLocationLastEvent&&/.test(
+        gameJs,
       ),
     },
   };

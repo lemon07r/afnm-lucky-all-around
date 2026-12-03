@@ -154,6 +154,11 @@ export function buildAdjustedPushItems(
   tracking.nativeSeen += 1;
 
   if (adjustment.adjustedCount <= adjustment.nativeCount) {
+    if (tracking.nativeSeen > adjustment.nativeCount) {
+      // AFNM entered its un-penalized empty-ballot fallback loop; pass through.
+      tracking.adjustedPushed += 1;
+      return [value];
+    }
     if (tracking.nativeSeen > adjustment.adjustedCount) return [];
     tracking.adjustedPushed += 1;
     return [value];

@@ -1,11 +1,11 @@
 # Validation
 
-Validation snapshot: `2026-10-22`
+Validation snapshot: `2026-12-03`
 
 Default parity target:
 
-- installed runtime `0.7.17-d8ae6ce`
-- `afnm-types` `0.7.17`
+- installed runtime `0.7.23-c7ce6be`
+- `afnm-types` `0.7.23`
 
 ## Default Validation Flow
 

@@ -8,7 +8,10 @@ import {
   hashPlayerName,
   type RuntimeConfig,
 } from './logic';
-import { beginExplorePatch } from './interceptor';
+import {
+  beginExplorePatch,
+  buildAdjustedPushItems,
+} from './interceptor';
 
 const config: RuntimeConfig = {
   mode: 'force',
@@ -21,13 +24,13 @@ const config: RuntimeConfig = {
 
 (globalThis as unknown as { MOD_METADATA: typeof MOD_METADATA }).MOD_METADATA = {
   name: 'afnm-lucky-all-around',
-  version: '1.4.1',
+  version: '1.4.2',
   author: { name: 'test' },
   description: 'test',
-  gameVersion: '0.7.17',
+  gameVersion: '0.7.23',
 };
 
-describe('0.7.17 Explore weighting', () => {
+describe('0.7.23 Explore weighting', () => {
   test('player name matches the runtime seed format', () => {
     expect(getPlayerName({ forename: 'Lin', surname: 'Yue' })).toBe('Lin Yue');
     expect(getPlayerName({ forename: 'Lin', surname: '' })).toBe('Lin ');
@@ -113,4 +116,43 @@ test('interceptor ignores unrelated indexed objects', () => {
   expect(unrelated).toEqual([{ index: 1 }]);
   restore();
   expect(Array.prototype.push).toBe(originalPush);
+});
+
+test('interceptor passes through un-penalized fallback pushes after nativeCount', () => {
+  const adjustment = {
+    index: 0,
+    condition: 'special',
+    rarity: 'mundane',
+    isPity: true,
+    baseWeight: 6,
+    vanillaMultiplier: 10,
+    configuredMultiplier: 1,
+    appliedMultiplier: 1,
+    fixedMultiplier: 1,
+    nativeCount: 2,
+    adjustedCount: 0,
+    fixedCount: 0,
+    delta: -2,
+  };
+  const context = {
+    startedAt: new Date(0).toISOString(),
+    playerName: 'Lin Yue',
+    locationName: 'test',
+    pityProgress: 0,
+    pityProgressMultiplier: 1,
+    lastEventIndex: 0,
+    lastEventCount: 5,
+    config: { ...config, multiplier: 1 },
+    adjustments: [adjustment],
+    adjustmentsByKey: new Map([['0:special', adjustment]]),
+    pushTrackingByKey: new Map(),
+  };
+  const slot = { index: 0, event: { condition: 'special', pity: true } };
+
+  // Pushes 1..nativeCount are dropped because adjustedCount === 0.
+  expect(buildAdjustedPushItems(context, slot)).toEqual([]);
+  expect(buildAdjustedPushItems(context, slot)).toEqual([]);
+  // Subsequent pushes come from AFNM's empty-ballot fallback loop and must pass through.
+  expect(buildAdjustedPushItems(context, slot)).toEqual([slot]);
+  expect(buildAdjustedPushItems(context, slot)).toEqual([slot]);
 });
