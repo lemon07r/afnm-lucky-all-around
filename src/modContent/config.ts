@@ -45,52 +45,29 @@ export function getRuntimeConfigFromFlags(
   };
 }
 
+// Every setGlobalFlag call starts a rewrite of the flags file shared by all
+// mods and gives no way to wait for it. Changes are therefore held until the
+// player pauses, then saved one at a time with the same gap between writes.
+const SAVE_DELAY_MS = 250;
+const unsavedFlags = new Map<string, number>();
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+
+function scheduleSave(): void {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    const [next] = unsavedFlags;
+    if (!next) return;
+    unsavedFlags.delete(next[0]);
+    window.modAPI?.actions?.setGlobalFlag?.(next[0], next[1]);
+    if (unsavedFlags.size > 0) scheduleSave();
+  }, SAVE_DELAY_MS);
+}
+
 export function getRuntimeConfig(): RuntimeConfig {
-  return getRuntimeConfigFromFlags(getGlobalFlags());
-}
-
-export function persistRuntimeConfig(config: RuntimeConfig): void {
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.mode,
-    serializeMode(config.mode),
-  );
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.multiplier,
-    config.multiplier,
-  );
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.empoweredMultiplier,
-    config.empoweredMultiplier,
-  );
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.resplendentMultiplier,
-    config.resplendentMultiplier,
-  );
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.incandescentMultiplier,
-    config.incandescentMultiplier,
-  );
-  window.modAPI?.actions?.setGlobalFlag?.(
-    FLAG_KEYS.transcendentMultiplier,
-    config.transcendentMultiplier,
-  );
-}
-
-export function ensureNormalizedRuntimeConfig(): void {
-  const flags = getGlobalFlags();
-  const normalized = getRuntimeConfigFromFlags(flags);
-  const needsWrite =
-    flags[FLAG_KEYS.mode] !== serializeMode(normalized.mode) ||
-    flags[FLAG_KEYS.multiplier] !== normalized.multiplier ||
-    flags[FLAG_KEYS.empoweredMultiplier] !== normalized.empoweredMultiplier ||
-    flags[FLAG_KEYS.resplendentMultiplier] !== normalized.resplendentMultiplier ||
-    flags[FLAG_KEYS.incandescentMultiplier] !==
-      normalized.incandescentMultiplier ||
-    flags[FLAG_KEYS.transcendentMultiplier] !==
-      normalized.transcendentMultiplier ||
-    flags[LEGACY_MODE_FLAG_KEY] !== undefined ||
-    flags[LEGACY_MULTIPLIER_FLAG_KEY] !== undefined;
-  if (needsWrite) persistRuntimeConfig(normalized);
+  return getRuntimeConfigFromFlags({
+    ...getGlobalFlags(),
+    ...Object.fromEntries(unsavedFlags),
+  });
 }
 
 export function updateRuntimeConfig(
@@ -105,6 +82,12 @@ export function updateRuntimeConfig(
     incandescentMultiplier: clampRarityMultiplier(next.incandescentMultiplier),
     transcendentMultiplier: clampRarityMultiplier(next.transcendentMultiplier),
   };
-  persistRuntimeConfig(normalized);
+  for (const key of Object.keys(partial) as (keyof RuntimeConfig)[]) {
+    unsavedFlags.set(
+      FLAG_KEYS[key],
+      key === 'mode' ? serializeMode(normalized.mode) : normalized[key],
+    );
+  }
+  scheduleSave();
   return normalized;
 }

@@ -1,7 +1,5 @@
 # Release Process
 
-Release snapshot: `2026-10-22`
-
 1. Update `package.json` version.
 2. Run validation:
    - `bun install --frozen-lockfile`

@@ -1,4 +1,4 @@
-import type { LocationEvent, PlayerEntity, RootState } from 'afnm-types';
+import type { LocationEvent, PlayerEntity } from 'afnm-types';
 
 export type JsonRecord = Record<string, unknown>;
 export type LuckMode = 'force' | 'neverWorse';
@@ -21,10 +21,8 @@ export type EventAdjustment = {
   vanillaMultiplier: number;
   configuredMultiplier: number;
   appliedMultiplier: number;
-  fixedMultiplier: number;
   nativeCount: number;
   adjustedCount: number;
-  fixedCount: number;
   delta: number;
 };
 
@@ -35,6 +33,7 @@ export type AdjustmentInput = {
   lastEventIndex: number | null;
   lastEventCount: number;
   allPityConditions: string[];
+  rarities: readonly string[];
 };
 
 export const DEFAULT_PITY_MULTIPLIER = 6;
@@ -45,7 +44,8 @@ export const MAX_RARITY_MULTIPLIER = 10;
 
 const VANILLA_PITY_MULTIPLIERS = [10, 8, 4, 2];
 const VANILLA_DEFAULT_PITY_MULTIPLIER = 1;
-const RARITIES = [
+/** Used only when the game does not expose gameData.rarities. */
+export const FALLBACK_RARITIES: readonly string[] = [
   'mundane',
   'qitouched',
   'empowered',
@@ -134,9 +134,12 @@ export function getPlayerName(
   return `${player.forename ?? ''} ${player.surname ?? ''}`;
 }
 
-export function getRarityWeight(rarity: string | undefined): number {
-  const rarityIndex = RARITIES.indexOf(rarity ?? '');
-  return rarityIndex === -1 ? 1 : RARITIES.length - rarityIndex;
+export function getRarityWeight(
+  rarity: string | undefined,
+  rarities: readonly string[],
+): number {
+  // An unknown rarity weighs rarities.length + 1, exactly as in the game.
+  return rarities.length - rarities.indexOf(rarity ?? '');
 }
 
 export function hashPlayerName(value: string): number {
@@ -185,64 +188,89 @@ export function getVanillaPityMultiplier(
 }
 
 export function getPityProgress(
-  snapshot: RootState | null,
-  preferredFlags?: Record<string, number>,
+  flags: Record<string, number> | undefined,
 ): number {
-  const candidates = [
-    preferredFlags?.globalSpecialEventPity,
-    snapshot?.gameEvent?.flags?.globalSpecialEventPity,
-    snapshot?.gameData?.flags?.globalSpecialEventPity,
-  ];
-  for (const candidate of candidates) {
-    const numericValue = Number(candidate);
-    if (Number.isFinite(numericValue)) return numericValue;
-  }
-  return 0;
+  const progress = Number(flags?.globalSpecialEventPity ?? 0);
+  return Number.isFinite(progress) ? progress : 0;
 }
 
+function getPitySlotCount(
+  baseWeight: number,
+  multiplier: number,
+  pityProgressMultiplier: number,
+): number {
+  return Math.ceil(
+    Math.max(1, Math.ceil(baseWeight * multiplier)) * pityProgressMultiplier,
+  );
+}
+
+/**
+ * Slots the settings ask for once the game offers an event, or null when the
+ * settings leave it alone. Never below 1: the repeat penalty must not hide an
+ * event the game itself still offers.
+ */
+export function getConfiguredSlotCount(
+  event: LocationEvent,
+  repeatPenalty: number,
+  config: RuntimeConfig,
+  pityProgressMultiplier: number,
+  rarities: readonly string[],
+): number | null {
+  const baseWeight = getRarityWeight(event.rarity, rarities);
+  if (event.pity) {
+    const count = getPitySlotCount(
+      baseWeight,
+      config.multiplier,
+      pityProgressMultiplier,
+    );
+    return Math.max(1, count - repeatPenalty);
+  }
+  const multiplier = getConfiguredRarityMultiplier(event.rarity, config);
+  if (multiplier <= 1) return null;
+  return Math.max(1, baseWeight * multiplier - repeatPenalty);
+}
+
+/** Predicts one event's vanilla and modded slots for the inspector. */
 export function buildEventAdjustment(
   event: LocationEvent,
   index: number,
   context: AdjustmentInput,
 ): EventAdjustment | null {
-  const baseWeight = getRarityWeight(event.rarity);
-  let nativeCount: number;
-  let adjustedCount: number;
-  let vanillaMultiplier = 1;
-  let appliedMultiplier = 1;
+  const repeatPenalty =
+    context.lastEventIndex === index ? context.lastEventCount : 0;
+  const configuredCount = getConfiguredSlotCount(
+    event,
+    repeatPenalty,
+    context.config,
+    context.pityProgressMultiplier,
+    context.rarities,
+  );
+  if (configuredCount === null) return null;
 
-  if (event.pity) {
-    vanillaMultiplier = getVanillaPityMultiplier(
-      event.condition,
-      context.playerName,
-      context.allPityConditions,
-    );
-    appliedMultiplier = getAppliedMultiplier(vanillaMultiplier, context.config);
-    nativeCount = Math.ceil(
-      Math.max(1, Math.ceil(baseWeight * vanillaMultiplier)) *
+  const baseWeight = getRarityWeight(event.rarity, context.rarities);
+  const configuredMultiplier = event.pity
+    ? context.config.multiplier
+    : getConfiguredRarityMultiplier(event.rarity, context.config);
+  const vanillaMultiplier = event.pity
+    ? getVanillaPityMultiplier(
+        event.condition,
+        context.playerName,
+        context.allPityConditions,
+      )
+    : 1;
+  const vanillaCount = event.pity
+    ? getPitySlotCount(
+        baseWeight,
+        vanillaMultiplier,
         context.pityProgressMultiplier,
-    );
-    adjustedCount = Math.ceil(
-      Math.max(1, Math.ceil(baseWeight * appliedMultiplier)) *
-        context.pityProgressMultiplier,
-    );
-  } else {
-    nativeCount = baseWeight;
-    appliedMultiplier = getConfiguredRarityMultiplier(
-      event.rarity,
-      context.config,
-    );
-    if (appliedMultiplier <= 1) return null;
-    adjustedCount = Math.ceil(baseWeight * appliedMultiplier);
+      )
+    : baseWeight;
+  const nativeCount = Math.max(0, vanillaCount - repeatPenalty);
+  // Slots are only rewritten when the game offers the event at all.
+  let adjustedCount = nativeCount === 0 ? 0 : configuredCount;
+  if (keepsExtraNativeSlots(event, context.config)) {
+    adjustedCount = Math.max(nativeCount, adjustedCount);
   }
-
-  // The runtime subtracts the repeat count after weighted-slot expansion.
-  if (context.lastEventIndex === index) {
-    nativeCount -= context.lastEventCount;
-    adjustedCount -= context.lastEventCount;
-  }
-  nativeCount = Math.max(0, nativeCount);
-  adjustedCount = Math.max(0, adjustedCount);
 
   return {
     index,
@@ -251,14 +279,20 @@ export function buildEventAdjustment(
     isPity: Boolean(event.pity),
     baseWeight,
     vanillaMultiplier,
-    configuredMultiplier: event.pity
-      ? context.config.multiplier
-      : appliedMultiplier,
-    appliedMultiplier,
-    fixedMultiplier: appliedMultiplier,
+    configuredMultiplier,
+    appliedMultiplier: event.pity
+      ? getAppliedMultiplier(vanillaMultiplier, context.config)
+      : configuredMultiplier,
     nativeCount,
     adjustedCount,
-    fixedCount: adjustedCount,
     delta: adjustedCount - nativeCount,
   };
+}
+
+/** Only Force mode may take slots away from an event. */
+export function keepsExtraNativeSlots(
+  event: LocationEvent,
+  config: RuntimeConfig,
+): boolean {
+  return !event.pity || config.mode === 'neverWorse';
 }

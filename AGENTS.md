@@ -17,7 +17,7 @@ This project is indexed with Vera. Use `vera search "query"` for semantic search
 - `src/modContent/index.ts` is the small runtime bootstrap; pure weighting,
   persisted configuration, Explore interception, options UI, and diagnostics
   live in sibling modules.
-- `src/mod.ts` is the webpack-style metadata entrypoint kept in sync as a fallback/reference path.
+- `src/mod.ts` is the webpack entrypoint; it loads `src/modContent` and exports `getMetadata()`.
 - `src/global.d.ts` documents the in-game debug API and the mod-facing `window.modAPI` surface.
 - `scripts/mod-package.js` is the metadata source and resolves `gameVersion` from `afnm-types`.
 - Webpack builds the modular distributable bundle; run typecheck separately.
@@ -44,6 +44,7 @@ This project is indexed with Vera. Use `vera search "query"` for semantic search
 - Prefer official ModAPI entrypoints over DOM/raw store access.
 - This mod changes Explore pity-event weighting only. Do not widen scope without a fresh installed-runtime audit and a concise update to this file plus the project skill.
 - `onGenerateExploreEvents` fires before final weighted pool expansion, so keep the weighted-slot patch narrow.
+- Do not write global flags while loading: the game reads its flags file asynchronously and a write replaces the whole file for every mod. Save through `updateRuntimeConfig`, which spaces writes out.
 - Settings use numeric global flags under `luckyAllAround.mode` and `luckyAllAround.multiplier` with legacy string normalization.
 - Debug helper: `window.luckyAllAroundDebug`.
 
@@ -52,10 +53,7 @@ This project is indexed with Vera. Use `vera search "query"` for semantic search
 Default validation:
 
 ```bash
-bun run typecheck
-bun run build
-bun run runtime:oracle
-bun run runtime:grep -- "onGenerateExploreEvents|getGameStateSnapshot|globalSpecialEventPity|currentLocationLastEvent"
+bun run release:validate
 ```
 
 Upload to Steam Workshop before pushing `git tag vX.Y.Z`; GitHub workflow only handles the GitHub Release asset.

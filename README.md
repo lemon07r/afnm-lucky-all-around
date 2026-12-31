@@ -32,10 +32,7 @@ Build metadata resolves `gameVersion` from the installed `afnm-types` package.
 Default validation path:
 
 ```bash
-bun run typecheck
-bun run build
-bun run runtime:oracle
-bun run runtime:grep -- "onGenerateExploreEvents|getGameStateSnapshot|globalSpecialEventPity|currentLocationLastEvent"
+bun run release:validate
 ```
 
 Use the live debug helper after the mod loads:
@@ -48,7 +45,7 @@ window.luckyAllAroundDebug.getLastExplore()
 window.luckyAllAroundDebug.getCompatibility()
 ```
 
-The inspector reports vanilla multiplier, configured multiplier, applied multiplier, native candidate count, adjusted candidate count, and delta for each adjusted event. See `docs/VALIDATION.md` for the real-game workflow.
+The inspector reports vanilla multiplier, configured multiplier, applied multiplier, native candidate count, adjusted candidate count, and delta for each adjusted event. After an Explore, `getLastExplore().observedSlots` lists the slots the game really offered and the slots the mod produced. See `docs/VALIDATION.md` for the real-game workflow.
 
 ## Local Workshop Publish
 
@@ -68,7 +65,7 @@ Steam must be running locally, and the sibling uploader repo must exist at `../M
 
 ## Runtime Notes
 
-- Current target: installed AFNM runtime `0.7.23-c7ce6be` with `afnm-types` `0.7.23`.
+- Current target: installed AFNM runtime `0.7.27-4a77660` with `afnm-types` `0.7.27`.
 - The mod uses `window.modAPI.hooks.onGenerateExploreEvents(...)` to arm the patch and `window.modAPI.getGameStateSnapshot()` for runtime state reads.
 - The retained monkeypatch is the weighted candidate-slot rewrite, because the Explore hook still fires before the game's final weighted `{ index, event }` pool is built.
 - The scoped mechanic is Explore pity-event exclusivity assignment. Adjacent deterministic systems are out of scope unless a fresh installed-runtime audit proves another player-name-seeded gameplay weighting path.

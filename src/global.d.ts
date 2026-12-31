@@ -23,7 +23,6 @@ declare global {
     isInstalled: () => boolean;
     getConfig: () => LuckyAllAroundConfig;
     getLastExplore: () => unknown;
-    getLastLootDrop: () => unknown;
     getCompatibility: () => unknown;
     inspectCurrentExplore: () => unknown;
     inspectLocation: (locationName?: string) => unknown;

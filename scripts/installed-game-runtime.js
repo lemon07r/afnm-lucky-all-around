@@ -108,12 +108,10 @@ function extractSummary(extractDir, gameDir, asarPath) {
       ),
     },
     modApi: {
-      hasGameStoreExposure: gameJs.includes('window.gameStore'),
       hasRegisterOptionsUI: gameJs.includes('registerOptionsUI'),
       hasGlobalFlags:
         gameJs.includes('setGlobalFlag') && gameJs.includes('getGlobalFlags'),
       hasGenerateExploreEventsHook: gameJs.includes('onGenerateExploreEvents'),
-      hasSubscribe: gameJs.includes('subscribe:e=>'),
       hasStateSnapshot: gameJs.includes('getGameStateSnapshot'),
     },
     explore: {
@@ -125,6 +123,11 @@ function extractSummary(extractDir, gameDir, asarPath) {
         ),
       vanillaPityTierWeights:
         gameJs.match(/=\[10,8,4,2\],[\w$]+=1;function/) ? [10, 8, 4, 2] : null,
+      // The inspector must rank the same de-duplicated list to predict tiers.
+      pityConditionsAreUnique:
+        /\.filter\([\w$]+=>[\w$]+\.pity\)\.map\([\w$]+=>[\w$]+\.condition\),[\w$]+=\[\.\.\.new Set\([\w$]+\)\]\.sort\(\)/.test(
+          gameJs,
+        ),
       pityProgressFormula: /Math\.min\(1\+[\w$]+\*\.1,5\)/.test(gameJs)
         ? 'min(1 + globalSpecialEventPity * 0.1, 5)'
         : null,
@@ -163,6 +166,12 @@ function main() {
     case 'summary': {
       const summary = extractSummary(extractDir, gameDir, asarPath);
       console.log(JSON.stringify(summary, null, 2));
+      const missing = Object.entries({ ...summary.modApi, ...summary.explore })
+        .filter(([, value]) => !value)
+        .map(([name]) => name);
+      if (missing.length > 0) {
+        fail(`Re-audit the Explore code before releasing: ${missing.join(', ')}`);
+      }
       return;
     }
     case 'extract':

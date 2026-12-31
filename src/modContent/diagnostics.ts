@@ -2,7 +2,6 @@ import { getRuntimeConfig } from './config';
 import { cloneForDebug, type JsonRecord } from './logic';
 
 let lastExploreDiagnostics: JsonRecord | null = null;
-let lastLootDropDiagnostics: JsonRecord | null = null;
 
 export function setLastExploreDiagnostics(value: JsonRecord): void {
   lastExploreDiagnostics = {
@@ -13,39 +12,17 @@ export function setLastExploreDiagnostics(value: JsonRecord): void {
   };
 }
 
-export function installLootDropTracker(): void {
-  window.modAPI?.hooks?.onLootDrop?.((items, flags) => {
-    lastLootDropDiagnostics = {
-      recordedAt: new Date().toISOString(),
-      version: MOD_METADATA.version,
-      config: cloneForDebug(getRuntimeConfig()),
-      itemCount: items.length,
-      items: cloneForDebug(
-        items.map((item) => ({
-          name: item.name,
-          rarity: item.rarity ?? null,
-          count: (item as { count?: number }).count ?? 1,
-        })),
-      ),
-      flags: cloneForDebug(flags),
-      lastExploreStatus: lastExploreDiagnostics?.status ?? null,
-    };
-  });
-}
-
 export function getAvailableModApiFeatures(): JsonRecord {
   return {
     hasGenerateExploreEventsHook: Boolean(
       window.modAPI?.hooks?.onGenerateExploreEvents,
     ),
-    hasLootDropHook: Boolean(window.modAPI?.hooks?.onLootDrop),
     hasRegisterOptionsUI: Boolean(window.modAPI?.actions?.registerOptionsUI),
     hasGlobalFlags: Boolean(
       window.modAPI?.actions?.getGlobalFlags &&
         window.modAPI?.actions?.setGlobalFlag,
     ),
     hasStateSnapshot: Boolean(window.modAPI?.getGameStateSnapshot),
-    hasSubscribe: Boolean(window.modAPI?.subscribe),
   };
 }
 
@@ -85,7 +62,6 @@ export function installDebugApi(
     isInstalled: () => true,
     getConfig: () => cloneForDebug(getRuntimeConfig()),
     getLastExplore: () => cloneForDebug(lastExploreDiagnostics),
-    getLastLootDrop: () => cloneForDebug(lastLootDropDiagnostics),
     getCompatibility: () => cloneForDebug(getCompatibilityDiagnostics()),
     inspectCurrentExplore: () => cloneForDebug(inspectCurrentExplore()),
     inspectLocation: (locationName?: string) =>

@@ -1,15 +1,15 @@
 # Validation
 
-Validation snapshot: `2026-12-03`
+Validation snapshot: `2026-12-31`
 
 Default parity target:
 
-- installed runtime `0.7.23-c7ce6be`
-- `afnm-types` `0.7.23`
+- installed runtime `0.7.27-4a77660`
+- `afnm-types` `0.7.27`
 
 ## Default Validation Flow
 
-For `src/modContent/index.ts` and other runtime-sensitive work, the default validation path is the installed-runtime oracle below, not launching the live UI.
+For runtime-sensitive work, the default validation path is the installed-runtime oracle below, not launching the live UI.
 
 1. Run local checks:
    - `bun run release:validate`
@@ -27,14 +27,15 @@ This is the preferred path because it validates against the real shipped code wi
 
 - installed game version, build id, and extracted runtime path
 - Steam restart behavior and `disable_steam` sentinel support
-- the ModAPI surface this mod uses: `registerOptionsUI`, global flags, `onGenerateExploreEvents`, `subscribe`, `getGameStateSnapshot`
+- the ModAPI surface this mod uses: `registerOptionsUI`, global flags, `onGenerateExploreEvents`, `getGameStateSnapshot`
 - the Explore weighting facts the interceptor depends on:
   - `hookRunsBeforeWeightedExpansion`: the hook still receives the raw event list before `{ index, event }` slots are pushed
   - `vanillaPityTierWeights`: `[10, 8, 4, 2]`
+  - `pityConditionsAreUnique`: tiers are ranked over de-duplicated pity conditions
   - `pityProgressFormula`: `min(1 + globalSpecialEventPity * 0.1, 5)`
   - `repeatPenaltyByWeightedIndex`: repeat penalty keyed by `currentLocationLastEvent`
 
-If any of these come back `false` or `null`, re-audit the Explore code with `runtime:grep` before releasing.
+The command fails if any ModAPI or Explore fact is missing. When it does, re-audit the Explore code with `runtime:grep` before releasing.
 
 When docs, types, and live behavior disagree, prefer the installed runtime.
 
@@ -81,49 +82,7 @@ Do not use this path for routine automated validation.
 
 ## Latest Manual Live UI Pass
 
-Manual live validation snapshot: `2026-04-06`
-
-Evidence captured against the native non-Steam launcher:
-
-- the game loaded through `launch-native.sh --remote-debugging-port=9222`
-- the title-screen Mod Manager applied the local zip only after its own `CONTINUE` button was pressed
-- the live log then showed:
-  - `Loading mod afnm-lucky-all-around`
-  - `[LuckyAllAround] Installed ModAPI explore hook with weighted candidate patch`
-  - `Mod loaded successfully!`
-- in the live renderer:
-  - `window.luckyAllAroundDebug` existed
-  - `window.__luckyAllAroundInstalled === true`
-  - `window.modAPI.actions.getGlobalFlags()` exposed both legacy and normalized `luckyAllAround*` keys
-- the Han Yu save loaded at `Crossroads`
-- a real `EXPLORE (1 DAY)` click completed successfully and `window.luckyAllAroundDebug.getLastExplore()` recorded:
-  - `status: "completed"`
-  - `trigger: "onGenerateExploreEvents"`
-  - `locationName: "Crossroads"`
-
-Crossroads itself is not a useful pity-adjustment target for this save because its current candidate pool reports `adjustmentCount: 0`. Use the live debug inspector to choose a pity location before treating a manual UI pass as multiplier-behavior validation.
-
-Second live pass on the same save:
-
-- the game state was restored to pre-explore `Bone Pile`
-- `window.luckyAllAroundDebug.inspectLocation('Bone Pile')` reported one real pity adjustment:
-  - `condition: "fallenSoulflameRetrieved == 0"`
-  - `vanillaMultiplier: 4`
-  - `configuredMultiplier: 6`
-  - `appliedMultiplier: 6`
-  - `nativeCount: 20`
-  - `adjustedCount: 30`
-  - `delta: 10`
-- a real `EXPLORE (1 DAY)` click completed without a crash on retry
-- the event screen opened on the Fallen Soulflame event text
-- `window.luckyAllAroundDebug.getLastExplore()` then recorded:
-  - `status: "completed"`
-  - `trigger: "onGenerateExploreEvents"`
-  - `locationName: "Bone Pile"`
-  - `observedNativePushes: 20`
-  - `observedAdjustedPushes: 30`
-
-This is the current end-to-end proof point for live pity-weight behavior on the `2026-04-06` Han Yu save.
+The last live pass was `2026-04-06`, on a much older game version. It confirmed that the mod loads, that a real `EXPLORE (1 DAY)` click at `Bone Pile` completes, and that the pity event received its configured slots. Later releases, including 1.5.0, were checked against the installed runtime bundle only.
 
 ## In-Game Settings
 
@@ -153,16 +112,13 @@ Important fields:
 - `vanillaMultiplier`: the unmodded deterministic tier for that pity event
 - `configuredMultiplier`: the raw slider value
 - `appliedMultiplier`: the multiplier actually used after mode rules
-- `nativeCount`: vanilla candidate count after pity progression and repeat penalty
+- `nativeCount`: predicted vanilla candidate count after pity progression and repeat penalty
 - `adjustedCount`: modded candidate count after the same modifiers
 - `delta`: `adjustedCount - nativeCount`
-- `trigger`: whether the latest arm/complete cycle came through `onGenerateExploreEvents`
+- `observedSlots` (last Explore only): slots the game really pushed per event and slots the mod produced. If `nativePushes` differs from the predicted `nativeCount`, re-check the vanilla tier code; the applied odds do not depend on that prediction.
 
 ## Real-Game Notes
 
 - `Force 6x` is not a universal buff. It lowers native `8x` and `10x` pity tiers to `6x`.
 - `Never Worse 6x` behaves like a floor and avoids reducing better vanilla tiers.
-- `Ancestral Barrows`, `The Ascent`, `Bifang Crane Corpse`, `Shanlu Foothills`, and `Bone Pile` currently inspect as pity-bearing targets in the live debug helper on the `2026-04-06` Han Yu save.
 - Hand-editing a save's `location.current` is not enough to synthesize a trustworthy `Explore` state. For end-to-end button validation, use a save that already lives in a real combat location with pity events.
-- `Heian Forest` was a bad target in earlier validation because the loaded save had `adjustmentCount: 0` there.
-- As of `2026-04-04`, the shipped Explore hook fires before weighted candidate expansion, so this mod still keeps a narrow weighted-slot patch after the hook arms it.
